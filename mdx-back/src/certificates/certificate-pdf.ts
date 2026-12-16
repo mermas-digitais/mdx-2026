@@ -6,15 +6,12 @@ import { PDFDocument, rgb, type PDFFont } from 'pdf-lib';
 import type { TextRun } from './certificate-text.js';
 
 const INK = rgb(0x33 / 255, 0, 0x43 / 255);
-const SIZES = [18, 16, 15, 14, 13, 12, 11];
-const LINE_GAP = 1.45;
-
-// Área branca livre na arte de 842×595: abaixo de CERTIFICADO, acima da data
-// e das assinaturas, e ainda fora da ilustração da esquerda. O bloco fica
-// centralizado nessa faixa.
-const ART_WIDTH = 842;
-const ART_HEIGHT = 595;
-const SAFE = { x: 110, bottom: 322, width: 622, height: 128 };
+const PAGE_WIDTH = 842;
+const PAGE_HEIGHT = 595;
+// O exemplo impresso usa 12 pt com 21 pt entre as linhas, no miolo da arte.
+const SIZES = [12, 11, 10, 9];
+const LINE_FACTOR = 21 / 12;
+const BAND = { x: 114, width: 614, top: 448, bottom: 318, center: 351 };
 
 type Assets = { png: Uint8Array; regular: Uint8Array; bold: Uint8Array };
 
@@ -29,29 +26,16 @@ export async function renderCertificate(runs: TextRun[]): Promise<Uint8Array> {
     pdf.embedFont(files.regular, { subset: true }),
     pdf.embedFont(files.bold, { subset: true }),
   ]);
-  const page = pdf.addPage([png.width, png.height]);
-  page.drawImage(png, { x: 0, y: 0, width: png.width, height: png.height });
+  const page = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+  page.drawImage(png, { x: 0, y: 0, width: PAGE_WIDTH, height: PAGE_HEIGHT });
 
-  const scaleX = png.width / ART_WIDTH;
-  const scaleY = png.height / ART_HEIGHT;
-  const safe = {
-    x: SAFE.x * scaleX,
-    bottom: SAFE.bottom * scaleY,
-    width: SAFE.width * scaleX,
-    height: SAFE.height * scaleY,
-  };
-  const size = SIZES.find((candidate) => {
-    const lines = wrap(runs, safe.width, candidate, regular, bold);
-    return lines.length * candidate * LINE_GAP <= safe.height;
-  }) ?? SIZES[SIZES.length - 1];
-  const lines = wrap(runs, safe.width, size, regular, bold);
-  const lineHeight = size * LINE_GAP;
-  const blockHeight = lines.length * lineHeight;
-  let baseline = safe.bottom + (safe.height + blockHeight) / 2 - size;
+  const fitted = fitText(runs, regular, bold);
+  let baseline = firstBaseline(fitted.lines.length, fitted.size, fitted.lineHeight);
+  const { size, lineHeight, lines } = fitted;
 
   for (const line of lines) {
     const lineWidth = line.reduce((sum, token) => sum + measure(token, size, regular, bold), 0);
-    let x = safe.x + (safe.width - lineWidth) / 2;
+    let x = BAND.x + (BAND.width - lineWidth) / 2;
     for (const token of line) {
       page.drawText(token.text, {
         x,
@@ -81,6 +65,27 @@ function assetPath(name: string): string {
   return join(dirname(fileURLToPath(import.meta.url)), 'assets', name);
 }
 
+function fitText(runs: TextRun[], regular: PDFFont, bold: PDFFont) {
+  const room = BAND.top - BAND.bottom;
+  for (const size of SIZES) {
+    const lineHeight = size * LINE_FACTOR;
+    const lines = wrap(runs, BAND.width, size, regular, bold);
+    if (lines.length * lineHeight <= room) return { size, lineHeight, lines };
+  }
+  const size = SIZES[SIZES.length - 1];
+  const lineHeight = size * LINE_FACTOR;
+  return { size, lineHeight, lines: wrap(runs, BAND.width, size, regular, bold) };
+}
+
+function firstBaseline(lineCount: number, size: number, lineHeight: number): number {
+  let first = BAND.center + ((lineCount - 1) * lineHeight) / 2;
+  const topLimit = BAND.top - size;
+  const last = () => first - (lineCount - 1) * lineHeight;
+  if (first > topLimit) first = topLimit;
+  if (last() < BAND.bottom) first += BAND.bottom - last();
+  return first;
+}
+
 function wrap(runs: TextRun[], maxWidth: number, size: number, regular: PDFFont, bold: PDFFont): TextRun[][] {
   const lines: TextRun[][] = [];
   let current: TextRun[] = [];
@@ -107,7 +112,16 @@ function wrap(runs: TextRun[], maxWidth: number, size: number, regular: PDFFont,
 
     for (const piece of splitWide(atom, size, regular, bold, maxWidth)) {
       const pieceWidth = measure(piece, size, regular, bold);
-      if (width + pieceWidth > maxWidth && current.length > 0) commit();
+      if (width + pieceWidth > maxWidth && current.length > 0) {
+        const carried = takeOpeningQuote(current);
+        width -= carried.reduce((sum, token) => sum + measure(token, size, regular, bold), 0);
+        commit();
+        for (const token of carried) {
+          if (token.text === ' ') continue;
+          current.push(token);
+          width += measure(token, size, regular, bold);
+        }
+      }
       current.push(piece);
       width += pieceWidth;
     }
@@ -116,12 +130,26 @@ function wrap(runs: TextRun[], maxWidth: number, size: number, regular: PDFFont,
   return lines.length > 0 ? lines : [[{ text: '', bold: false }]];
 }
 
+function takeOpeningQuote(current: TextRun[]): TextRun[] {
+  const carried: TextRun[] = [];
+  while (current.length > 0) {
+    const last = current[current.length - 1];
+    if (last.text !== ' ' && last.text !== '“' && last.text !== '"') break;
+    carried.unshift(current.pop()!);
+  }
+  return carried;
+}
+
 function atoms(runs: TextRun[]): TextRun[] {
   const out: TextRun[] = [];
   for (const run of runs) {
+    if (run.bold) {
+      if (run.text) out.push(run);
+      continue;
+    }
     for (const part of run.text.split(/(\s+)/)) {
       if (!part) continue;
-      out.push(/^\s+$/.test(part) ? { text: ' ', bold: false } : { text: part, bold: run.bold });
+      out.push(/^\s+$/.test(part) ? { text: ' ', bold: false } : { text: part, bold: false });
     }
   }
   return out;
