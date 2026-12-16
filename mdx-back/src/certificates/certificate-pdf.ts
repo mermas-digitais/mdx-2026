@@ -34,8 +34,7 @@ export async function renderCertificate(runs: TextRun[]): Promise<Uint8Array> {
   const { size, lineHeight, lines } = fitted;
 
   for (const line of lines) {
-    const lineWidth = line.reduce((sum, token) => sum + measure(token, size, regular, bold), 0);
-    let x = BAND.x + (BAND.width - lineWidth) / 2;
+    let x = BAND.x;
     for (const token of line) {
       page.drawText(token.text, {
         x,
