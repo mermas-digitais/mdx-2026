@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module.js';
+import { CertificatesRepository } from '../certificates/certificates.repository.js';
+import { CertificatesService } from '../certificates/certificates.service.js';
 import {
   AdminEventsController,
   PublicEventsController,
@@ -14,6 +16,14 @@ import { StorageService } from '../storage/storage.service.js';
 @Module({
   imports: [AuthModule],
   controllers: [AdminEventsController, PublicEventsController, UploadsController],
-  providers: [EventsService, EventsRepository, RoboticsService, RoboticsRepository, StorageService],
+  providers: [
+    EventsService,
+    EventsRepository,
+    RoboticsService,
+    RoboticsRepository,
+    StorageService,
+    CertificatesService,
+    CertificatesRepository,
+  ],
 })
 export class EventsModule {}

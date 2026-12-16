@@ -29,6 +29,7 @@ import {
   canManageEvent,
   type AuthUser,
 } from '../server/permissions.js';
+import { CertificatesService } from '../certificates/certificates.service.js';
 import { EventsService, uploadKey } from './events.service.js';
 import { RoboticsService, type IncomingFile } from './robotics.service.js';
 import { StorageService } from '../storage/storage.service.js';
@@ -77,6 +78,7 @@ export class AdminEventsController {
   constructor(
     private readonly events: EventsService,
     private readonly robotics: RoboticsService,
+    private readonly certificates: CertificatesService,
   ) {}
 
   @Get()
@@ -128,6 +130,45 @@ export class AdminEventsController {
     @Body() body: unknown,
   ) {
     return this.events.setAdvisorPresence(eventId, teamId, body);
+  }
+
+  @Get(':eventId/certificates')
+  @RequirePermission((user) => canAccessAdmin(user))
+  listCertificates(@Param('eventId') eventId: string) {
+    return this.certificates.list(eventId);
+  }
+
+  @Get(':eventId/certificates/participants/:registrationId/pdf')
+  @RequirePermission((user) => canAccessAdmin(user))
+  async participantCertificate(
+    @Param('eventId') eventId: string,
+    @Param('registrationId') registrationId: string,
+  ) {
+    const file = await this.certificates.participantPdf(eventId, registrationId);
+    return new StreamableFile(file, {
+      type: 'application/pdf',
+      disposition: 'inline; filename="certificado-mdx-steam-2026.pdf"',
+    });
+  }
+
+  @Get(':eventId/certificates/teams/:teamId/pdf')
+  @RequirePermission((user) => canAccessAdmin(user))
+  async teamCertificate(
+    @Param('eventId') eventId: string,
+    @Param('teamId') teamId: string,
+  ) {
+    const file = await this.certificates.teamPdf(eventId, teamId);
+    return new StreamableFile(file, {
+      type: 'application/pdf',
+      disposition: 'inline; filename="certificado-mdx-steam-2026.pdf"',
+    });
+  }
+
+  @Post(':eventId/certificates/send')
+  @HttpCode(200)
+  @RequirePermission((user) => canAccessAdmin(user))
+  sendCertificates(@Param('eventId') eventId: string, @Body() body: unknown) {
+    return this.certificates.send(eventId, body);
   }
 
   @Patch(':eventId/robotics-teams/:teamId/members/:memberId/check-in')

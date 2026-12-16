@@ -21,6 +21,6 @@ import { UsersRepository } from './users.repository.js';
     MailerService,
     UsersRepository,
   ],
-  exports: [TokenService, AuthGuard, PermissionGuard],
+  exports: [TokenService, AuthGuard, PermissionGuard, MailerService],
 })
 export class AuthModule {}

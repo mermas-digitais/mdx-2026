@@ -734,3 +734,52 @@ export async function inscrever(
     body: JSON.stringify(input),
   }));
 }
+
+export type CertificateKind = "participant" | "team";
+
+export type CertificateItem = {
+  id: string;
+  label: string;
+  email: string;
+  summary: string;
+  blocked: string | null;
+  sentAt: string | null;
+  lastError: string | null;
+};
+
+export type CertificateBoard = {
+  event: { id: string; slug: string; title: string };
+  participants: CertificateItem[];
+  teams: CertificateItem[];
+};
+
+export type CertificateSend = {
+  results: {
+    kind: CertificateKind;
+    id: string;
+    status: "sent" | "error" | "skipped";
+    message: string;
+  }[];
+  remaining: number;
+};
+
+export async function listarCertificados(
+  slug: string,
+): Promise<Success<CertificateBoard> | Failure> {
+  const user = await currentUser();
+  if (!canAccessAdmin(user)) return denied();
+  return parse(await authorizedFetch(`/api/admin/events/${encodeURIComponent(slug)}/certificates`));
+}
+
+export async function enviarCertificados(
+  slug: string,
+  items: { kind: CertificateKind; id: string }[],
+  resend = false,
+): Promise<Success<CertificateSend> | Failure> {
+  const user = await currentUser();
+  if (!canAccessAdmin(user)) return denied();
+  return parse(await authorizedFetch(
+    `/api/admin/events/${encodeURIComponent(slug)}/certificates/send`,
+    { method: "POST", body: JSON.stringify({ items, resend }) },
+  ));
+}

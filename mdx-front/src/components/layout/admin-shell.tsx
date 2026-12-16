@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { CalendarDays, House, Palette, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { Award, CalendarDays, House, Palette, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { LeavePanel } from "@/components/admin/leave-panel";
 import { Bandeirola } from "@/components/brand/bandeirola";
 import { cn } from "cn";
 
 const links = [
   { href: "/admin", label: "Visão geral", icon: House },
+  { href: "/admin/certificados", label: "Certificados", icon: Award },
   { href: "/admin/eventos", label: "Eventos", icon: CalendarDays },
   { href: "/design-system", label: "Design system", icon: Palette },
   { href: "/", label: "Site público", icon: House },
